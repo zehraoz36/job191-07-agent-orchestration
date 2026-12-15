@@ -93,3 +93,45 @@ def get_recipe(recipe_id: int):
     if row is None:
         raise HTTPException(status_code=404, detail="unknown recipe")
     return _row_to_recipe(row)
+
+
+# --- Shopping list -----------------------------------------------------------
+# GET /shopping-list?ids=1,2,3
+#   200: {"ids": [...], "ingredients": [...]} -- ingredients of all given recipes,
+#        de-duplicated (case-insensitive, whitespace-trimmed), first-seen order and
+#        first-seen spelling kept; blank ingredients skipped; repeated ids ignored.
+#   404: one or more ids don't exist (detail names the missing ids).
+#   422: `ids` missing, empty, or not a comma-separated list of positive integers.
+def _parse_ids(raw: str) -> list[int]:
+    parts = [p.strip() for p in raw.split(",")]
+    if not raw.strip() or not all(p.isascii() and p.isdigit() and int(p) > 0 for p in parts):
+        raise HTTPException(
+            status_code=422,
+            detail="ids must be a comma-separated list of positive integers, e.g. ids=1,2,3",
+        )
+    return list(dict.fromkeys(int(p) for p in parts))
+
+
+@app.get("/shopping-list")
+def shopping_list(ids: str):
+    wanted = _parse_ids(ids)
+    marks = ",".join("?" * len(wanted))
+    with closing(get_db()) as conn:
+        rows = conn.execute(
+            f"SELECT id, ingredients FROM recipes WHERE id IN ({marks})", wanted
+        ).fetchall()
+    found = {r["id"]: json.loads(r["ingredients"]) for r in rows}
+    missing = [i for i in wanted if i not in found]
+    if missing:
+        raise HTTPException(
+            status_code=404, detail="unknown recipe id(s): " + ", ".join(map(str, missing))
+        )
+    seen: set[str] = set()
+    merged: list[str] = []
+    for rid in wanted:
+        for ing in found[rid]:
+            name = ing.strip()
+            if name and name.lower() not in seen:
+                seen.add(name.lower())
+                merged.append(name)
+    return {"ids": wanted, "ingredients": merged}

@@ -1,6 +1,6 @@
 # Round 2 (generator)
 
-All changes in /Users/macbookpro/Desktop/recipe-task-c/main.py and test_scaling.py. API shape and error codes are unchanged. The scaling now uses exact Fraction arithmetic and Decimal formatting.
+All changes in ../recipe-task-c/main.py and test_scaling.py. API shape and error codes are unchanged. The scaling now uses exact Fraction arithmetic and Decimal formatting.
 
 ## Per critic issue
 1. Ranges: fixed. "2-3", "2 - 3" and en-dash ranges scale both ends and keep the separator ("2-3 eggs" x2 -> "4-6 eggs", "1 1/2-2 cups" x2 -> "3-4 cups"). "2-inch piece" still scales only the 2.

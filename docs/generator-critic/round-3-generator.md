@@ -1,6 +1,6 @@
 # Round 3 (generator)
 
-Changes are in /Users/macbookpro/Desktop/recipe-task-c/main.py and test_scaling.py. API shape and error codes are unchanged.
+Changes are in ../recipe-task-c/main.py and test_scaling.py. API shape and error codes are unchanged.
 
 ## Per issue
 - A (comma decimals and malformed groups): fixed. A thousands group is now only accepted when it is a complete valid group: the grouped number must not be followed by another digit. Any comma followed by a digit that is left over after the quantity ("1,5 kg", "1,00 g", "1,0000 g", "1,000,5 g") makes the whole line return unchanged, so there is no half-scaling. Valid groups still scale ("12,345,678 g" x2 -> "24,691,356 g"). A comma followed by a space is not affected ("2 eggs, beaten" -> "4 eggs, beaten").

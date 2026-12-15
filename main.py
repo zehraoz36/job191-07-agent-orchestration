@@ -11,11 +11,12 @@ Test:
     pytest
 """
 import json
+import re
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -99,6 +100,47 @@ def get_recipe(recipe_id: int):
     if row is None:
         raise HTTPException(status_code=404, detail="unknown recipe")
     return _row_to_recipe(row)
+
+
+# --- Ingredient scaling ------------------------------------------------------
+# GET /recipes/{id}/scaled?factor=2
+#   200: the recipe with the leading quantity of each ingredient multiplied by
+#        `factor` (e.g. "200 g flour" -> "400 g flour"). Supports integers,
+#        decimals, fractions ("1/2") and mixed numbers ("1 1/2"). Ingredients
+#        without a leading number ("salt to taste") are returned unchanged.
+#   404: unknown recipe.  422: factor missing, not a number, or <= 0.
+_QTY_RE = re.compile(r"^(\s*)(\d+\s+\d+/\d+|\d+/\d+|\d+\.\d+|\.\d+|\d+)(.*)$", re.DOTALL)
+
+
+def _parse_qty(text: str) -> float:
+    if " " in text.strip():
+        whole, frac = text.split()
+        num, den = frac.split("/")
+        return int(whole) + int(num) / int(den)
+    if "/" in text:
+        num, den = text.split("/")
+        return int(num) / int(den)
+    return float(text)
+
+
+def _scale_ingredient(ingredient: str, factor: float) -> str:
+    m = _QTY_RE.match(ingredient)
+    if not m:
+        return ingredient
+    lead, qty, rest = m.groups()
+    try:
+        value = _parse_qty(qty) * factor
+    except ZeroDivisionError:
+        return ingredient
+    return f"{lead}{round(value, 2):g}{rest}"
+
+
+@app.get("/recipes/{recipe_id}/scaled")
+def scaled_recipe(recipe_id: int, factor: float = Query(gt=0, allow_inf_nan=False)):
+    recipe = get_recipe(recipe_id)
+    recipe["ingredients"] = [_scale_ingredient(i, factor) for i in recipe["ingredients"]]
+    recipe["factor"] = factor
+    return recipe
 
 
 # --- Shopping list -----------------------------------------------------------

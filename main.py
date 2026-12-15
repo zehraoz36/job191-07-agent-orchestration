@@ -80,10 +80,16 @@ def create_recipe(recipe: RecipeIn):
 
 
 @app.get("/recipes")
-def list_recipes():
+def list_recipes(tag: str | None = None):
+    # Optional ?tag= filter: case-insensitive, whitespace-trimmed; an empty or
+    # blank value means no filter; an unknown tag yields an empty list.
     with closing(get_db()) as conn:
         rows = conn.execute("SELECT * FROM recipes ORDER BY id").fetchall()
-    return [_row_to_recipe(r) for r in rows]
+    recipes = [_row_to_recipe(r) for r in rows]
+    wanted = tag.strip().lower() if tag else ""
+    if wanted:
+        recipes = [r for r in recipes if wanted in (t.strip().lower() for t in r["tags"])]
+    return recipes
 
 
 @app.get("/recipes/{recipe_id}")

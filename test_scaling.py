@@ -65,6 +65,17 @@ def test_original_recipe_unchanged():
         ("2 cups milk", 1 / 3, "0.67 cups milk"),
         ("1 cup", 1.005, "1.01 cup"),
         ("3 eggs", 0.5, "1.5 eggs"),
+        # comma decimals / malformed groups are left unchanged
+        ("1,5 kg potatoes", 2, "1,5 kg potatoes"),
+        ("1,00 g salt", 2, "1,00 g salt"),
+        ("1,0000 g salt", 2, "1,0000 g salt"),
+        ("1,000,5 g salt", 2, "1,000,5 g salt"),
+        ("12,345,678 g", 2, "24,691,356 g"),
+        ("2 eggs, beaten", 2, "4 eggs, beaten"),
+        # hyphenated mixed numbers
+        ("1-1/2 cups flour", 2, "3 cups flour"),
+        ("1-1/2-2 cups flour", 2, "3-4 cups flour"),
+        ("2-1/4 tsp salt", 4, "9 tsp salt"),
         # compound sizes are left alone
         ("2x3 cm tray", 2, "2x3 cm tray"),
         ("2 x 3 cm tray", 2, "2 x 3 cm tray"),

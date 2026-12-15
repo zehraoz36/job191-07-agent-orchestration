@@ -120,7 +120,13 @@ def get_recipe(recipe_id: int):
 #   * no leading number ("salt to taste"): returned unchanged.
 #   * compound sizes such as "2x3 cm" or "2 x 3 cm": ambiguous (scale one
 #     dimension or both?), so the line is returned unchanged.
+#   * "1-1/2" is the mixed number 1.5, not a range.
+#   * a comma is only a thousands separator in a valid group ("1,000", "12,345,678").
+#     Comma decimals or malformed groups ("1,5 kg", "1,00 g", "1,0000 g") are
+#     ambiguous, so the line is returned unchanged rather than half-scaled.
 #   * a zero denominator ("1/0 cup") is not a quantity: returned unchanged.
+#   * known limits: "2019 vintage wine" and "7-Up" scale their leading number;
+#     "1/2 cup - 1 cup" scales only the first quantity.
 #   * numbers later in the text ("2 (14 oz) cans") are NOT scaled; only the
 #     count "2" is. Units are not converted and nouns are not pluralised
 #     ("1 egg" x 1.5 -> "1.5 egg").
@@ -134,15 +140,16 @@ def get_recipe(recipe_id: int):
 MAX_FACTOR = 1_000_000
 
 _FRAC_CHARS = "\u00bc\u00bd\u00be\u2150\u2151\u2152\u2153\u2154\u2155\u2156\u2157\u2158\u2159\u215a\u215b\u215c\u215d\u215e"
-_NUM = r"(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?|\.[0-9]+"
+_NUM = r"(?:[0-9]{1,3}(?:,[0-9]{3})+(?![0-9])|[0-9]+)(?:\.[0-9]+)?|\.[0-9]+"
 _QTY = (
     rf"(?:(?:{_NUM})\s*[{_FRAC_CHARS}]"  # 1<half>
-    r"|[0-9]+\s+[0-9]+/[0-9]+"  # 1 1/2
+    r"|[0-9]+(?:\s+|-)[0-9]+/[0-9]+"  # 1 1/2 and 1-1/2
     r"|[0-9]+/[0-9]+"  # 1/2
     rf"|[{_FRAC_CHARS}]"  # <half>
     rf"|{_NUM})"  # 200, 1.5, 1,000
 )
 _LEAD_RE = re.compile(rf"^(\s*)({_QTY})(?:(\s*[-\u2013]\s*)({_QTY}))?(.*)$", re.DOTALL)
+_STRAY_COMMA_RE = re.compile(r"^,[0-9]")  # "1,5" / "1,00" / "1,0000": not a thousands group
 _COMPOUND_RE = re.compile(r"^\s*[x\u00d7]\s*[0-9.]", re.IGNORECASE)
 
 
@@ -151,7 +158,7 @@ def _parse_qty(text: str) -> Fraction:
 
     Raises ZeroDivisionError for a zero denominator.
     """
-    text = text.replace(",", "").strip()
+    text = text.replace(",", "").replace("-", " ").strip()  # "1-1/2" is a mixed number
     for ch in (text[-1], text[0]):
         if ch in _FRAC_CHARS:
             frac = Fraction(unicodedata.numeric(ch)).limit_denominator(100)
@@ -184,7 +191,7 @@ def _scale_ingredient(ingredient: str, factor: float) -> str:
     if not m:
         return ingredient
     lead, first, sep, second, rest = m.groups()
-    if _COMPOUND_RE.match(rest):
+    if _COMPOUND_RE.match(rest) or _STRAY_COMMA_RE.match(rest):
         return ingredient
     mult = Fraction(str(factor))
     try:
